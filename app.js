@@ -61,11 +61,13 @@ function sample(){
 }
 
 /* ---------- 상태와 계산 ---------- */
-const S={role:null,uid:null,tab:'home',date:today(),week:monday(today()),mon:month(today()),db:{},edit:null,ask:null,replyId:null,cmt:false,stop:null,drafts:{},seen:today()};
+const S={role:null,view:false,uid:null,tab:'home',date:today(),week:monday(today()),mon:month(today()),db:{},edit:null,ask:null,replyId:null,cmt:false,stop:null,drafts:{},seen:today()};
 const SUBJ=['국어','수학','영어','한국사','통합사회','통합과학','기타'],UNIT=['강','챕터','DAY','문장','쪽','단원'];
 const lab=(u,a,b)=>{const n=a===b?a:`${a}~${b}`;return u==='DAY'?`DAY ${n}`:u==='문장'?`${n}번 문장`:u==='챕터'?`챕터 ${n}`:n+u};
 const cnt=(u,n)=>u==='DAY'?`DAY ${n}개`:u==='챕터'?`챕터 ${n}개`:n+u;
-const T=()=>S.role==='teacher';
+// 형이 '동생 화면 보기'를 켜면 view 가 참이 되고, 동생과 같은 화면을 읽기 전용으로 본다
+const T=()=>S.role==='teacher'&&!S.view;
+const me=()=>S.view?[...S.db.goals,...S.db.routines].map(x=>x.created_by).find(x=>x&&x!==S.uid):S.uid;
 // 교재마다 체크를 모아 둔 표. 계획을 바꾸면 새 줄이 생기지만 group_id 가 같아 진도는 이어진다
 let IX=new Map();
 const build=()=>{IX=new Map();const g=new Map();
@@ -98,7 +100,7 @@ const items=d=>{const w=dow(d),L=[];if(!w)return L;
   }return L};
 const rt=id=>S.db.routines.find(r=>r.id===id);
 const rate=(from,to,f=()=>true)=>{let a=0,b=0;const t=today();for(const g of groups())if(f(g)){let p=0,n=0;for(const d of range(from,to<t?to:t)){const v=ver(g,d);if(v&&(d<t||ticks(g,d).length)){p+=amt(v,d);n++}}if(n){b+=n;a+=n*(fin(g)?1:Math.min(1,units(g,from,to)/p))}}return{b,p:b?Math.round(a/b*100):null}};
-const mine=r=>T()||(r.created_by===S.uid&&r.start_date===today()&&r.group_id===r.id);
+const mine=r=>T()||(r.created_by===me()&&r.start_date===today()&&r.group_id===r.id);
 const planTxt=r=>{const ds=r.amts.map((n,i)=>n?WD[i+1]:'').filter(Boolean);return r.plan_kind==='week'?`일주일에 ${cnt(r.unit,r.amts.reduce((a,b)=>a+b,0))} (${ds.join(' ')})`:`하루에 ${cnt(r.unit,Math.max(...r.amts))}${ds.length<5?` (${ds.join(' ')})`:''}`};
 const endDay=(left,amts,from)=>{let d=from;for(let i=0;i<2000&&left>0;i++){left-=amts[dow(d)-1]||0;if(left<=0)return d;d=add(d,1)}return null};
 const full=s=>`${s.slice(0,4)}년 ${md(s)}`;
@@ -117,10 +119,11 @@ function shell(body){
   const w=T()?waiting():0,L=MENU;
   const b=([k,n,s,i])=>`<button type="button" data-act="tab" data-arg="${k}" aria-label="${n}" ${S.tab===k?'aria-current="page"':''}>${i}<span>${innerWidth<=820?s:n}</span>${k==='admin'&&w?`<span class="bdg" aria-label="확인할 것 ${w}개">${w}</span>`:''}</button>`;
   const out=DEMO?'':btn('logout','로그아웃','out');
-  return `${DEMO?`<div class="demo"><span class="grow">예시 데이터 체험판</span><button data-act="role" data-arg="student" aria-pressed="${!T()}">동생 화면</button><button data-act="role" data-arg="teacher" aria-pressed="${T()}">형 화면</button></div>`:''}
-  <div class="top"><span class="logo">공부 체크</span>${out}</div>
+  const see=T()?btn('view','동생 화면 보기','see'):'';
+  return `${S.view?`<div class="demo" role="status"><span class="grow">동생 화면을 보는 중, 읽기 전용</span>${btn('view','내 화면으로')}</div>`:DEMO?`<div class="demo"><span class="grow">예시 데이터 체험판</span><button data-act="role" data-arg="student" aria-pressed="${!T()}">동생 화면</button><button data-act="role" data-arg="teacher" aria-pressed="${T()}">형 화면</button></div>`:''}
+  <div class="top"><span class="logo">공부 체크</span><span class="row">${see}${out}</span></div>
   <aside><span class="logo">공부 체크</span><nav aria-label="메뉴"><div class="cap" style="margin:0">메뉴</div>${L.map(b).join('')}</nav>
-  <div class="me"><i>${T()?'형':'동'}</i><span>${T()?'형':'동생'}<small>${T()?'관리하는 사람':'수험생'}</small></span></div>${out}</aside>
+  ${see}<div class="me"><i>${T()?'형':'동'}</i><span>${T()?'형':'동생'}<small>${T()?'관리하는 사람':'수험생'}</small></span></div>${out}</aside>
   <main><div class="in">${body}</div></main>`;
 }
 const title=(sub,h,side='')=>`<div class="ttl"><p class="sub">${sub}</p><div class="row"><h1 class="grow">${h}</h1>${side}</div></div>`;
@@ -156,7 +159,7 @@ function message(d,latest){
 function goals(kind,start,R){
   const L=S.db.goals.filter(g=>g.kind===kind&&g.start===start).sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at))),k='g'+kind+start,id='g'+kind;
   return `<div class="pl"><div class="row"><span>교재 진도 달성률</span><span>${R.p==null?'기록 전':R.p+'%'}</span></div>${meter(R.p)}</div>
-  ${L.map(g=>`<div class="goal ${g.done?'done':''}"><button type="button" class="ck s" data-act="goal" data-arg="${g.id}" aria-pressed="${g.done}" aria-label="${esc(g.text)} 완료">${TICK}</button><span class="grow">${esc(g.text)}</span>${T()||g.created_by===S.uid?`<button type="button" class="txt" data-act="goalDel" data-arg="${g.id}" aria-label="${esc(g.text)} 삭제">삭제</button>`:''}</div>`).join('')}
+  ${L.map(g=>`<div class="goal ${g.done?'done':''}"><button type="button" class="ck s" data-act="goal" data-arg="${g.id}" aria-pressed="${g.done}" aria-label="${esc(g.text)} 완료">${TICK}</button><span class="grow">${esc(g.text)}</span>${T()||g.created_by===me()?`<button type="button" class="txt" data-act="goalDel" data-arg="${g.id}" aria-label="${esc(g.text)} 삭제">삭제</button>`:''}</div>`).join('')}
   <form class="add" data-form="goal" data-kind="${kind}" data-start="${start}"><input id="${id}" data-draft="${k}" maxlength="200" aria-label="${kind==='week'?'주간':'월간'} 목표" placeholder="목표 추가" value="${draft(k)}"><button class="sec">추가</button></form>`;
 }
 function progress(L=active()){
@@ -243,17 +246,18 @@ function render(){
   if(!S.role)return;
   build();
   const a=document.activeElement?.id,y=scrollY,dy=document.querySelector('dialog')?.scrollTop||0;
-  document.body.className=DEMO?'hasdemo':'';
+  document.body.className=DEMO||S.view?'hasdemo':'';
   $app.innerHTML=shell(({home:vHome,today:vToday,week:vWeek,month:vMonth,admin:vAdmin})[S.tab]())+(S.edit?form():'');
   const g=document.querySelector('dialog');if(g){g.showModal();g.addEventListener('cancel',e=>{e.preventDefault();A.editClose()});g.scrollTop=dy}
+  if(S.view)document.querySelectorAll('main input,main textarea').forEach(x=>{x.readOnly=true});
   scrollTo(0,y);if(a)document.getElementById(a)?.focus();
 }
 function login(msg='',up=false){
-  S.role=null;document.body.className='';
+  S.role=null;S.view=false;document.body.className='';
   $app.innerHTML=`<div class="login"><form data-form="login" data-up="${up?1:''}"><h1>${up?'회원가입':'공부 체크'}</h1><div><label class="lab" for="em">이메일</label><input id="em" name="email" type="email" autocomplete="username" required></div><div><label class="lab" for="pw">비밀번호${up?' (6자 이상)':''}</label><input id="pw" name="password" type="password" minlength="${up?6:1}" autocomplete="${up?'new-password':'current-password'}" required></div>${msg?`<p class="del" role="alert">${esc(msg)}</p>`:''}<button class="pri">${up?'가입하기':'로그인'}</button>${up?btn('signMode','이미 계정이 있어요','txt','in'):btn('signMode','처음이면 회원가입','txt','up')}<p class="sub">${up?'가입한 뒤 형이 승인하면 시작할 수 있어요.':'한 번 로그인하면 이 기기에서는 계속 유지돼요.'}</p></form></div>`;
 }
 function pending(email){
-  S.role=null;document.body.className='';
+  S.role=null;S.view=false;document.body.className='';
   $app.innerHTML=`<div class="login"><div class="bx"><h1>승인을 기다리는 중</h1><p>${esc(email)}로 가입했어요. 형이 관리 화면에서 승인하면 바로 시작할 수 있어요.</p>${btn('recheck','다시 확인','pri')}${btn('logout','로그아웃','txt')}</div></div>`;
 }
 
@@ -277,7 +281,8 @@ const rm=(t,f)=>{S.db[t]=S.db[t].filter(x=>!f(x))};
 const go=()=>{S.edit=S.ask=S.replyId=S.stop=null;S.cmt=false};
 const day=()=>S.tab==='today'?S.date:today();
 const A={
-  role(v){S.role=S.uid=v;S.tab='home';go();render();scrollTo(0,0)},
+  view(){S.view=!S.view;S.date=today();go();render();scrollTo(0,0)},
+  role(v){S.view=false;S.role=S.uid=v;S.tab='home';go();render();scrollTo(0,0)},
   tab(v){S.tab=v;S.date=today();go();render();scrollTo(0,0)},
   day(n){S.date=add(S.date,+n);go();render()},
   goto(d){S.date=d||today();S.tab='today';go();render();scrollTo(0,0)},
@@ -340,12 +345,13 @@ async function saveRoutine(){
   }
   if(!ok){S.edit=keep;render()}
 }
-document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b&&!b.disabled)A[b.dataset.act](b.dataset.arg,b)});
+const LOOK=new Set(['view','role','tab','day','goto','week','month','logout']);
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b||b.disabled)return;if(S.view&&!LOOK.has(b.dataset.act))return toast('동생 화면을 보는 중에는 바꿀 수 없어요.');A[b.dataset.act](b.dataset.arg,b)});
 document.addEventListener('input',e=>{const t=e.target,k=t.dataset.draft;if(k)S.drafts[k]=t.value;
   if(S.edit&&t.closest('[data-form=routine]')){const f=S.edit.f=read();
     if(t.name==='kind'||t.name==='n'){f.days=f.kind==='week'&&f.n?AUTO[f.n]||[1,2,3,4,5]:f.kind==='day'&&t.name==='kind'?[1,2,3,4,5]:f.days;for(const i of[1,2,3,4,5])document.getElementById('w'+i).checked=f.days.includes(i)}
     document.getElementById('pv').textContent=preview(f)}});
-document.addEventListener('submit',async e=>{e.preventDefault();const F=e.target,f=F.elements,w=F.dataset.form;
+document.addEventListener('submit',async e=>{e.preventDefault();if(S.view)return toast('동생 화면을 보는 중에는 바꿀 수 없어요.');const F=e.target,f=F.elements,w=F.dataset.form;
   if(w==='routine')return saveRoutine();
   if(w==='goal'){const {kind,start}=F.dataset,k='g'+kind+start,text=(S.drafts[k]||'').trim();if(!text)return;const row={id:uid(),kind,start,text};delete S.drafts[k];
     if(!await save(()=>S.db.goals.push({...row,done:false,created_by:S.uid,created_at:new Date().toISOString()}),()=>store.ins('goals',row))){S.drafts[k]=text;render()}return}
