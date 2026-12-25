@@ -66,8 +66,9 @@ const SUBJ=['국어','수학','영어','한국사','통합사회','통합과학'
 const lab=(u,a,b)=>{const n=a===b?a:`${a}~${b}`;return u==='DAY'?`DAY ${n}`:u==='문장'?`${n}번 문장`:u==='챕터'?`챕터 ${n}`:n+u};
 const cnt=(u,n)=>u==='DAY'?`DAY ${n}개`:u==='챕터'?`챕터 ${n}개`:n+u;
 // 형이 '동생 화면 보기'를 켜면 view 가 참이 되고, 동생과 같은 화면을 읽기 전용으로 본다
-const T=()=>S.role==='teacher'&&!S.view;
-const me=()=>S.view?[...S.db.goals,...S.db.routines].map(x=>x.created_by).find(x=>x&&x!==S.uid):S.uid;
+// 엄마(parent)는 형과 같은 화면을 보되 고치는 버튼이 없다. T: 형 쪽 화면, W: 형만 할 수 있는 일, P: 엄마
+const T=()=>S.role!=='student'&&!S.view,W=()=>S.role==='teacher'&&!S.view,P=()=>S.role==='parent'&&!S.view;
+const me=()=>S.view?S.stu||[...S.db.goals,...S.db.routines].map(x=>x.created_by).find(x=>x&&x!==S.uid):S.uid;
 // 교재마다 체크를 모아 둔 표. 계획을 바꾸면 새 줄이 생기지만 group_id 가 같아 진도는 이어진다
 let IX=new Map();
 const build=()=>{IX=new Map();const g=new Map();
@@ -100,7 +101,7 @@ const items=d=>{const w=dow(d),L=[];if(!w)return L;
   }return L};
 const rt=id=>S.db.routines.find(r=>r.id===id);
 const rate=(from,to,f=()=>true)=>{let a=0,b=0;const t=today();for(const g of groups())if(f(g)){let p=0,n=0;for(const d of range(from,to<t?to:t)){const v=ver(g,d);if(v&&(d<t||ticks(g,d).length)){p+=amt(v,d);n++}}if(n){b+=n;a+=n*(fin(g)?1:Math.min(1,units(g,from,to)/p))}}return{b,p:b?Math.round(a/b*100):null}};
-const mine=r=>T()||(r.created_by===me()&&r.start_date===today()&&r.group_id===r.id);
+const mine=r=>W()||(r.created_by===me()&&r.start_date===today()&&r.group_id===r.id);
 const planTxt=r=>{const ds=r.amts.map((n,i)=>n?WD[i+1]:'').filter(Boolean);return r.plan_kind==='week'?`일주일에 ${cnt(r.unit,r.amts.reduce((a,b)=>a+b,0))} (${ds.join(' ')})`:`하루에 ${cnt(r.unit,Math.max(...r.amts))}${ds.length<5?` (${ds.join(' ')})`:''}`};
 const endDay=(left,amts,from)=>{let d=from;for(let i=0;i<2000&&left>0;i++){left-=amts[dow(d)-1]||0;if(left<=0)return d;d=add(d,1)}return null};
 const full=s=>`${s.slice(0,4)}년 ${md(s)}`;
@@ -116,14 +117,14 @@ const card=(title,body,side='')=>`<section class="card"><div class="ch"><h2>${ti
 const waiting=()=>S.db.helps.filter(h=>!h.reply).length+S.db.join_requests.length;
 
 function shell(body){
-  const w=T()?waiting():0,L=MENU;
+  const w=W()?waiting():0,L=MENU;
   const b=([k,n,s,i])=>`<button type="button" data-act="tab" data-arg="${k}" aria-label="${n}" ${S.tab===k?'aria-current="page"':''}>${i}<span>${innerWidth<=820?s:n}</span>${k==='admin'&&w?`<span class="bdg" aria-label="확인할 것 ${w}개">${w}</span>`:''}</button>`;
   const out=DEMO?'':btn('logout','로그아웃','out');
   const see=T()?btn('view','동생 화면 보기','see'):'';
   return `${S.view?`<div class="demo" role="status"><span class="grow">동생 화면을 보는 중, 읽기 전용</span>${btn('view','내 화면으로')}</div>`:DEMO?`<div class="demo"><span class="grow">예시 데이터 체험판</span><button data-act="role" data-arg="student" aria-pressed="${!T()}">동생 화면</button><button data-act="role" data-arg="teacher" aria-pressed="${T()}">형 화면</button></div>`:''}
   <div class="top"><span class="logo">공부 체크</span><span class="row">${see}${out}</span></div>
   <aside><span class="logo">공부 체크</span><nav aria-label="메뉴"><div class="cap" style="margin:0">메뉴</div>${L.map(b).join('')}</nav>
-  ${see}<div class="me"><i>${T()?'형':'동'}</i><span>${T()?'형':'동생'}<small>${T()?'관리하는 사람':'수험생'}</small></span></div>${out}</aside>
+  ${see}<div class="me"><i>${P()?'엄':T()?'형':'동'}</i><span>${P()?'엄마':T()?'형':'동생'}<small>${P()?'보기 전용':T()?'관리하는 사람':'수험생'}</small></span></div>${out}</aside>
   <main><div class="in">${body}</div></main>`;
 }
 const title=(sub,h,side='')=>`<div class="ttl"><p class="sub">${sub}</p><div class="row"><h1 class="grow">${h}</h1>${side}</div></div>`;
@@ -131,8 +132,8 @@ const title=(sub,h,side='')=>`<div class="ttl"><p class="sub">${sub}</p><div cla
 function helpBox(h,all){
   return `<div class="qa ${h.reply?'':'wait'} ${all?'full':''}"><span class="lab">${all?`${md(h.date)}, ${esc(h.ref||rt(h.routine_id)?.title||'')}`:'도움 요청'}</span><p>${esc(h.question)}</p>
     ${h.reply&&S.replyId!==h.id?`<div class="ans"><span class="lab">형의 답</span><p>${esc(h.reply)}</p></div>`:''}
-    ${T()?(S.replyId===h.id?`<div class="ans"><label class="lab" for="rp">답변</label><textarea id="rp" data-draft="r${h.id}">${draft('r'+h.id,h.reply||'')}</textarea><div class="acts">${btn('replySave','답변 보내기','pri',h.id)}${btn('replyOpen','닫기')}</div></div>`:`<div class="acts">${btn('replyOpen',h.reply?'답변 고치기':'답변하기',h.reply?'txt':'pri',h.id)}</div>`)
-      :(h.reply?'':`<div class="acts"><span class="sub grow" style="align-self:center">답변을 기다리는 중</span>${btn('helpDel','취소하기','txt del',h.id)}</div>`)}</div>`;
+    ${W()?(S.replyId===h.id?`<div class="ans"><label class="lab" for="rp">답변</label><textarea id="rp" data-draft="r${h.id}">${draft('r'+h.id,h.reply||'')}</textarea><div class="acts">${btn('replySave','답변 보내기','pri',h.id)}${btn('replyOpen','닫기')}</div></div>`:`<div class="acts">${btn('replyOpen',h.reply?'답변 고치기':'답변하기',h.reply?'txt':'pri',h.id)}</div>`)
+      :(h.reply?'':`<div class="acts"><span class="sub grow" style="align-self:center">답변을 기다리는 중</span>${P()?'':btn('helpDel','취소하기','txt del',h.id)}</div>`)}</div>`;
 }
 function taskList(d,lite){
   const L=items(d),w=dow(d),can=!T()&&open_(d)&&w>0,seen=new Set();
@@ -151,7 +152,7 @@ function taskList(d,lite){
 }
 function message(d,latest){
   const cm=S.db.comments.find(c=>c.date===d);
-  if(T())return cm&&!S.cmt?`<p class="msg pre">${esc(cm.body)}</p><div class="acts">${btn('cmt','고치기','txt')}</div>`
+  if(W())return cm&&!S.cmt?`<p class="msg pre">${esc(cm.body)}</p><div class="acts">${btn('cmt','고치기','txt')}</div>`
     :`<label class="lab" for="cm">${md(d)}, 동생에게 남길 말</label><textarea id="cm" data-draft="c${d}">${draft('c'+d,cm?.body||'')}</textarea><div class="acts">${btn('cmtSave',cm?'고친 내용 저장':'메시지 남기기','pri',d)}${cm?btn('cmtDel','삭제','txt del',d)+btn('cmt','닫기'):''}</div>`;
   const x=cm||(latest&&S.db.comments.filter(c=>c.date<d).sort((a,b)=>b.date.localeCompare(a.date))[0]);
   return x?`<p class="msg pre">${esc(x.body)}</p><p class="sub" style="margin-top:8px">${md(x.date)}</p>`:'<p class="none">아직 남긴 메시지가 없어요.</p>';
@@ -159,8 +160,8 @@ function message(d,latest){
 function goals(kind,start,R){
   const L=S.db.goals.filter(g=>g.kind===kind&&g.start===start).sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at))),k='g'+kind+start,id='g'+kind;
   return `<div class="pl"><div class="row"><span>교재 진도 달성률</span><span>${R.p==null?'기록 전':R.p+'%'}</span></div>${meter(R.p)}</div>
-  ${L.map(g=>`<div class="goal ${g.done?'done':''}"><button type="button" class="ck s" data-act="goal" data-arg="${g.id}" aria-pressed="${g.done}" aria-label="${esc(g.text)} 완료">${TICK}</button><span class="grow">${esc(g.text)}</span>${T()||g.created_by===me()?`<button type="button" class="txt" data-act="goalDel" data-arg="${g.id}" aria-label="${esc(g.text)} 삭제">삭제</button>`:''}</div>`).join('')}
-  <form class="add" data-form="goal" data-kind="${kind}" data-start="${start}"><input id="${id}" data-draft="${k}" maxlength="200" aria-label="${kind==='week'?'주간':'월간'} 목표" placeholder="목표 추가" value="${draft(k)}"><button class="sec">추가</button></form>`;
+  ${L.map(g=>`<div class="goal ${g.done?'done':''}"><button type="button" class="ck s" data-act="goal" data-arg="${g.id}" aria-pressed="${g.done}" aria-label="${esc(g.text)} 완료" ${P()?'disabled':''}>${TICK}</button><span class="grow">${esc(g.text)}</span>${W()||g.created_by===me()?`<button type="button" class="txt" data-act="goalDel" data-arg="${g.id}" aria-label="${esc(g.text)} 삭제">삭제</button>`:''}</div>`).join('')}
+  ${P()?(L.length?'':'<p class="none">아직 정한 목표가 없어요.</p>'):`<form class="add" data-form="goal" data-kind="${kind}" data-start="${start}"><input id="${id}" data-draft="${k}" maxlength="200" aria-label="${kind==='week'?'주간':'월간'} 목표" placeholder="목표 추가" value="${draft(k)}"><button class="sec">추가</button></form>`}`;
 }
 function progress(L=active()){
   return L.map(r=>{const p=pos(r),n=next(r,step(r)),e=r.total&&n?endDay(r.total-p,r.amts,add(today(),ticks(r,today()).length?1:0)):null;
@@ -171,7 +172,7 @@ function dday(){const x=S.db.settings[0]||{exam_name:'수능',exam_date:'2027-11
 const headline=(L,d)=>{const n=L.filter(x=>!x.c).length,w=dow(d);
   if(!w)return'오늘은 푹 쉬는 날';if(!L.length)return w===6?'이번 주 할 일을 다 끝냈어요':'오늘은 할 일이 없어요';if(!n)return T()?'동생이 오늘 할 일을 다 끝냈어요':'오늘 할 일 끝!';
   return w===6?`이번 주에 못 한 것 ${n}개`:T()?`동생의 오늘 할 일 ${n}개 남음`:`오늘 할 일 ${n}개 남았어요`};
-const newBtn=()=>btn('edit','새 교재');
+const newBtn=(c='sec')=>P()?'':btn('edit','새 교재',c);
 
 function vHome(){
   const t=today(),L=items(t),n=L.filter(x=>x.c).length,m=monday(t),f=L.find(x=>!x.c),mm=month(t);
@@ -213,10 +214,10 @@ function vMonth(){
 }
 function vAdmin(){
   const H=[...S.db.helps].sort((a,b)=>b.created_at.localeCompare(a.created_at)),a=H.filter(h=>!h.reply),b=H.filter(h=>h.reply).slice(0,30),x=S.db.settings[0]||{};
-  const mats=active().map(r=>{const n=next(r,step(r));return`<li class="task"><div class="name">${esc(r.title)}</div><p class="sub">${esc(r.subject)}, ${planTxt(r)}${n?`, 다음은 ${lab(r.unit,n.n_from,n.n_to)}`:''}${r.end_date?`, ${md(r.end_date)}까지`:''}</p>${n?'':`<div class="qa wait full" style="margin:8px 0 0">${lab(r.unit,r.total,r.total)}까지 모두 끝냈어요. ${T()?"이어서 하려면 전체 분량을 늘리고, 다음 교재로 넘어가려면 '새 교재'로 추가하세요.":"다음 교재를 시작하려면 '새 교재'로 추가하세요."}</div>`}
+  const mats=active().map(r=>{const n=next(r,step(r));return`<li class="task"><div class="name">${esc(r.title)}</div><p class="sub">${esc(r.subject)}, ${planTxt(r)}${n?`, 다음은 ${lab(r.unit,n.n_from,n.n_to)}`:''}${r.end_date?`, ${md(r.end_date)}까지`:''}</p>${n?'':`<div class="qa wait full" style="margin:8px 0 0">${lab(r.unit,r.total,r.total)}까지 모두 끝냈어요. ${W()?"이어서 하려면 전체 분량을 늘리고, 다음 교재로 넘어가려면 '새 교재'로 추가하세요.":P()?'':"다음 교재를 시작하려면 '새 교재'로 추가하세요."}</div>`}
     ${mine(r)?`<div class="acts">${btn('edit','고치기','sec',r.id)}${r.end_date?'':S.stop===r.id?btn('stop','정말 그만두기','sec del',r.id)+btn('stopAsk','취소'):btn('stopAsk','그만두기','sec del',r.id)}</div>`:''}</li>`}).join('');
-  return title(T()?'교재, 질문, 메시지, 디데이':'교재와 질문을 한곳에서 볼 수 있어요','관리')+`<div class="grid"><div class="stack">${T()&&S.db.join_requests.length?card('가입 요청',S.db.join_requests.map(q=>`<div class="qa wait full"><p>${esc(q.email)}</p><p class="sub">동생이 가입한 이메일이 맞을 때만 승인하세요.</p><div class="acts">${btn('joinOk','동생으로 승인','pri',q.user_id)}${btn('joinNo','거절','sec del',q.user_id)}</div></div>`).join('')):''}${card(`${T()?'답변할':'답변을 기다리는'} 질문 ${a.length}개`,a.map(h=>helpBox(h,1)).join('')||`<p class="none">${T()?'답변할':'기다리는'} 질문이 없어요.</p>`)}${card('교재 관리',mats?`<ul>${mats}</ul><p class="sub" style="margin-top:10px">${T()?'계획을 바꾸거나 그만둬도 지난 기록은 그대로 남아요.':'직접 추가한 교재는 그날 안에 고칠 수 있어요. 다른 교재의 계획은 형에게 말해 주세요.'}</p>`:'<p class="none">등록한 교재가 없습니다.</p>',btn('edit','새 교재','pri'))}</div>
-  <div class="stack">${card('형의 메시지',message(today(),1))}${!T()?card('디데이',dday()):card('디데이 설정',`<form data-form="exam" class="stack" style="gap:12px"><div class="two"><div><label class="lab" for="xn">이름</label><input id="xn" name="n" maxlength="20" required value="${esc(x.exam_name)}"></div><div><label class="lab" for="xd">날짜</label><input id="xd" name="d" type="date" required value="${esc(x.exam_date)}"></div></div><div><button class="sec">저장</button></div></form>`)}${b.length?card('답변한 질문',b.map(h=>helpBox(h,1)).join('')):''}</div></div>`;
+  return title(W()?'교재, 질문, 메시지, 디데이':'교재와 질문을 한곳에서 볼 수 있어요','관리')+`<div class="grid"><div class="stack">${W()&&S.db.join_requests.length?card('가입 요청',S.db.join_requests.map(q=>`<div class="qa wait full"><p>${esc(q.email)}</p><p class="sub">아는 이메일이 맞는지 확인하고, 누구인지에 맞게 고르세요. 엄마는 보기만 할 수 있어요.</p><div class="acts">${btn('joinOk','동생으로 승인','sec',q.user_id)}${btn('joinMom','엄마로 승인','sec',q.user_id)}${btn('joinNo','거절','sec del',q.user_id)}</div></div>`).join('')):''}${card(`${W()?'답변할':'답변을 기다리는'} 질문 ${a.length}개`,a.map(h=>helpBox(h,1)).join('')||`<p class="none">${W()?'답변할':'기다리는'} 질문이 없어요.</p>`)}${card('교재 관리',mats?`<ul>${mats}</ul><p class="sub" style="margin-top:10px">${W()?'계획을 바꾸거나 그만둬도 지난 기록은 그대로 남아요.':P()?'':'직접 추가한 교재는 그날 안에 고칠 수 있어요. 다른 교재의 계획은 형에게 말해 주세요.'}</p>`:'<p class="none">등록한 교재가 없습니다.</p>',newBtn('pri'))}</div>
+  <div class="stack">${card('형의 메시지',message(today(),1))}${!W()?card('디데이',dday()):card('디데이 설정',`<form data-form="exam" class="stack" style="gap:12px"><div class="two"><div><label class="lab" for="xn">이름</label><input id="xn" name="n" maxlength="20" required value="${esc(x.exam_name)}"></div><div><label class="lab" for="xd">날짜</label><input id="xd" name="d" type="date" required value="${esc(x.exam_date)}"></div></div><div><button class="sec">저장</button></div></form>`)}${b.length?card('답변한 질문',b.map(h=>helpBox(h,1)).join('')):''}</div></div>`;
 }
 /* 새 교재 / 교재 고치기 */
 const AUTO={1:[3],2:[2,4],3:[1,3,5],4:[1,2,4,5]};
@@ -268,7 +269,7 @@ const typing=()=>/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
 async function save(local,remote,ok){ // 화면을 먼저 바꾸고, 저장에 실패하면 서버 내용으로 되돌린다
   local();writes++;rev++;render();
   try{await remote();if(ok)toast(ok);return true}
-  catch(e){console.error(e);toast('저장하지 못했어요. 인터넷 연결을 확인하고 다시 시도하세요.');return false}
+  catch(e){console.error(e);toast(e.code==='P0001'?e.message+'.':'저장하지 못했어요. 인터넷 연결을 확인하고 다시 시도하세요.');return false}
   finally{writes--;rev++;if(!writes&&!DEMO)await reload(true)}
 }
 async function reload(quiet){
@@ -281,7 +282,7 @@ const rm=(t,f)=>{S.db[t]=S.db[t].filter(x=>!f(x))};
 const go=()=>{S.edit=S.ask=S.replyId=S.stop=null;S.cmt=false};
 const day=()=>S.tab==='today'?S.date:today();
 const A={
-  view(){S.view=!S.view;S.date=today();go();render();scrollTo(0,0)},
+  async view(){if(!S.view)S.stu=(await sb.rpc('student_id')).data;S.view=!S.view;S.date=today();go();render();scrollTo(0,0)},
   role(v){S.view=false;S.role=S.uid=v;S.tab='home';go();render();scrollTo(0,0)},
   tab(v){S.tab=v;S.date=today();go();render();scrollTo(0,0)},
   day(n){S.date=add(S.date,+n);go();render()},
@@ -310,6 +311,7 @@ const A={
     if(await save(()=>{rm('comments',c=>c.date===d);S.db.comments.push(row);S.cmt=false},()=>store.put('comments',row),'메시지를 남겼어요.'))delete S.drafts[k];else render()},
   cmtDel(d){delete S.drafts['c'+d];save(()=>{rm('comments',c=>c.date===d);S.cmt=false},()=>store.del('comments',{date:d}),'메시지를 삭제했어요.')},
   joinOk(id){save(()=>rm('join_requests',q=>q.user_id===id),()=>rpc('answer_join',{who:id,ok:true}),'동생 계정을 승인했어요.')},
+  joinMom(id){save(()=>rm('join_requests',q=>q.user_id===id),()=>rpc('answer_join',{who:id,ok:true,as_role:'parent'}),'엄마 계정을 승인했어요.')},
   joinNo(id){save(()=>rm('join_requests',q=>q.user_id===id),()=>rpc('answer_join',{who:id,ok:false}),'가입 요청을 거절했어요.')},
   signMode(v){login('',v==='up')},
   recheck(){start()},
@@ -346,12 +348,12 @@ async function saveRoutine(){
   if(!ok){S.edit=keep;render()}
 }
 const LOOK=new Set(['view','role','tab','day','goto','week','month','logout']);
-document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b||b.disabled)return;if(S.view&&!LOOK.has(b.dataset.act))return toast('동생 화면을 보는 중에는 바꿀 수 없어요.');A[b.dataset.act](b.dataset.arg,b)});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b||b.disabled)return;if((S.view||P())&&!LOOK.has(b.dataset.act))return toast('보기 전용이라 바꿀 수 없어요.');A[b.dataset.act](b.dataset.arg,b)});
 document.addEventListener('input',e=>{const t=e.target,k=t.dataset.draft;if(k)S.drafts[k]=t.value;
   if(S.edit&&t.closest('[data-form=routine]')){const f=S.edit.f=read();
     if(t.name==='kind'||t.name==='n'){f.days=f.kind==='week'&&f.n?AUTO[f.n]||[1,2,3,4,5]:f.kind==='day'&&t.name==='kind'?[1,2,3,4,5]:f.days;for(const i of[1,2,3,4,5])document.getElementById('w'+i).checked=f.days.includes(i)}
     document.getElementById('pv').textContent=preview(f)}});
-document.addEventListener('submit',async e=>{e.preventDefault();if(S.view)return toast('동생 화면을 보는 중에는 바꿀 수 없어요.');const F=e.target,f=F.elements,w=F.dataset.form;
+document.addEventListener('submit',async e=>{e.preventDefault();if(S.view||P())return toast('보기 전용이라 바꿀 수 없어요.');const F=e.target,f=F.elements,w=F.dataset.form;
   if(w==='routine')return saveRoutine();
   if(w==='goal'){const {kind,start}=F.dataset,k='g'+kind+start,text=(S.drafts[k]||'').trim();if(!text)return;const row={id:uid(),kind,start,text};delete S.drafts[k];
     if(!await save(()=>S.db.goals.push({...row,done:false,created_by:S.uid,created_at:new Date().toISOString()}),()=>store.ins('goals',row))){S.drafts[k]=text;render()}return}
