@@ -105,7 +105,7 @@ const full=s=>`${s.slice(0,4)}년 ${md(s)}`;
 /* ---------- 화면 ---------- */
 const I=p=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
 const TICK=I('<path d="M5 12.5l5 5L19.5 7" stroke-width="3"/>');
-const MENU=[['home','홈','홈',I('<path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/>')],['today','오늘 할 일','오늘',I('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 12l2.5 2.5L16 9.5"/>')],['week','주간 기록','주간',I('<path d="M5 20v-7M12 20V5M19 20v-10"/>')],['month','월간 기록','월간',I('<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>')],['admin','관리자','관리자',I('<path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/>')]];
+const MENU=[['home','홈','홈',I('<path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/>')],['today','오늘 할 일','오늘',I('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 12l2.5 2.5L16 9.5"/>')],['week','주간 기록','주간',I('<path d="M5 20v-7M12 20V5M19 20v-10"/>')],['month','월간 기록','월간',I('<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>')],['admin','관리','관리',I('<path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/>')]];
 const btn=(act,txt,cls='sec',arg='')=>`<button type="button" class="${cls}" data-act="${act}" data-arg="${esc(arg)}">${txt}</button>`;
 const draft=(k,v='')=>esc(S.drafts[k]??v);
 const meter=p=>`<div class="bar"><i style="width:${Math.max(0,Math.min(100,p||0))}%"></i></div>`;
@@ -113,13 +113,13 @@ const card=(title,body,side='')=>`<section class="card"><div class="ch"><h2>${ti
 const waiting=()=>S.db.helps.filter(h=>!h.reply).length;
 
 function shell(body){
-  const w=T()?waiting():0,L=MENU.filter(m=>m[0]!=='admin'||T());
+  const w=T()?waiting():0,L=MENU;
   const b=([k,n,s,i])=>`<button type="button" data-act="tab" data-arg="${k}" aria-label="${n}" ${S.tab===k?'aria-current="page"':''}>${i}<span>${innerWidth<=820?s:n}</span>${k==='admin'&&w?`<span class="bdg" aria-label="답변할 질문 ${w}개">${w}</span>`:''}</button>`;
   const out=DEMO?'':btn('logout','로그아웃','out');
   return `${DEMO?`<div class="demo"><span class="grow">예시 데이터 체험판</span><button data-act="role" data-arg="student" aria-pressed="${!T()}">동생 화면</button><button data-act="role" data-arg="teacher" aria-pressed="${T()}">형 화면</button></div>`:''}
   <div class="top"><span class="logo">공부 체크</span>${out}</div>
-  <aside><span class="logo">공부 체크</span><nav aria-label="메뉴"><div class="cap" style="margin:0">메뉴</div>${L.filter(m=>m[0]!=='admin').map(b).join('')}${T()?`<div class="cap">관리</div>${b(L.at(-1))}`:''}</nav>
-  <div class="me"><i>${T()?'형':'동'}</i><span>${T()?'형':'동생'}<small>${T()?'관리자':'수험생'}</small></span></div>${out}</aside>
+  <aside><span class="logo">공부 체크</span><nav aria-label="메뉴"><div class="cap" style="margin:0">메뉴</div>${L.map(b).join('')}</nav>
+  <div class="me"><i>${T()?'형':'동'}</i><span>${T()?'형':'동생'}<small>${T()?'관리하는 사람':'수험생'}</small></span></div>${out}</aside>
   <main><div class="in">${body}</div></main>`;
 }
 const title=(sub,h,side='')=>`<div class="ttl"><p class="sub">${sub}</p><div class="row"><h1 class="grow">${h}</h1>${side}</div></div>`;
@@ -209,10 +209,10 @@ function vMonth(){
 }
 function vAdmin(){
   const H=[...S.db.helps].sort((a,b)=>b.created_at.localeCompare(a.created_at)),a=H.filter(h=>!h.reply),b=H.filter(h=>h.reply).slice(0,30),x=S.db.settings[0]||{};
-  const mats=active().map(r=>{const n=next(r,step(r));return`<li class="task"><div class="name">${esc(r.title)}</div><p class="sub">${esc(r.subject)}, ${planTxt(r)}${n?`, 다음은 ${lab(r.unit,n.n_from,n.n_to)}`:''}${r.end_date?`, ${md(r.end_date)}까지`:''}</p>${n?'':`<div class="qa wait full" style="margin:8px 0 0">${lab(r.unit,r.total,r.total)}까지 모두 끝냈어요. 이어서 하려면 전체 분량을 늘리고, 다음 교재로 넘어가려면 '새 교재'로 추가하세요.</div>`}
-    <div class="acts">${btn('edit','고치기','sec',r.id)}${r.end_date?'':S.stop===r.id?btn('stop','정말 그만두기','sec del',r.id)+btn('stopAsk','취소'):btn('stopAsk','그만두기','sec del',r.id)}</div></li>`}).join('');
-  return title('형만 볼 수 있는 화면','관리자')+`<div class="grid"><div class="stack">${card(`답변할 질문 ${a.length}개`,a.map(h=>helpBox(h,1)).join('')||'<p class="none">답변할 질문이 없습니다.</p>')}${card('교재 관리',mats?`<ul>${mats}</ul><p class="sub" style="margin-top:10px">계획을 바꾸거나 그만둬도 지난 기록은 그대로 남습니다.</p>`:'<p class="none">등록한 교재가 없습니다.</p>',btn('edit','새 교재','pri'))}</div>
-  <div class="stack">${card('형의 메시지',message(today()))}${card('디데이 설정',`<form data-form="exam" class="stack" style="gap:12px"><div class="two"><div><label class="lab" for="xn">이름</label><input id="xn" name="n" maxlength="20" required value="${esc(x.exam_name)}"></div><div><label class="lab" for="xd">날짜</label><input id="xd" name="d" type="date" required value="${esc(x.exam_date)}"></div></div><div><button class="sec">저장</button></div></form>`)}${b.length?card('답변한 질문',b.map(h=>helpBox(h,1)).join('')):''}</div></div>`;
+  const mats=active().map(r=>{const n=next(r,step(r));return`<li class="task"><div class="name">${esc(r.title)}</div><p class="sub">${esc(r.subject)}, ${planTxt(r)}${n?`, 다음은 ${lab(r.unit,n.n_from,n.n_to)}`:''}${r.end_date?`, ${md(r.end_date)}까지`:''}</p>${n?'':`<div class="qa wait full" style="margin:8px 0 0">${lab(r.unit,r.total,r.total)}까지 모두 끝냈어요. ${T()?"이어서 하려면 전체 분량을 늘리고, 다음 교재로 넘어가려면 '새 교재'로 추가하세요.":"다음 교재를 시작하려면 '새 교재'로 추가하세요."}</div>`}
+    ${mine(r)?`<div class="acts">${btn('edit','고치기','sec',r.id)}${r.end_date?'':S.stop===r.id?btn('stop','정말 그만두기','sec del',r.id)+btn('stopAsk','취소'):btn('stopAsk','그만두기','sec del',r.id)}</div>`:''}</li>`}).join('');
+  return title(T()?'교재, 질문, 메시지, 디데이':'교재와 질문을 한곳에서 볼 수 있어요','관리')+`<div class="grid"><div class="stack">${card(`${T()?'답변할':'답변을 기다리는'} 질문 ${a.length}개`,a.map(h=>helpBox(h,1)).join('')||`<p class="none">${T()?'답변할':'기다리는'} 질문이 없어요.</p>`)}${card('교재 관리',mats?`<ul>${mats}</ul><p class="sub" style="margin-top:10px">${T()?'계획을 바꾸거나 그만둬도 지난 기록은 그대로 남아요.':'직접 추가한 교재는 그날 안에 고칠 수 있어요. 다른 교재의 계획은 형에게 말해 주세요.'}</p>`:'<p class="none">등록한 교재가 없습니다.</p>',btn('edit','새 교재','pri'))}</div>
+  <div class="stack">${card('형의 메시지',message(today(),1))}${!T()?card('디데이',dday()):card('디데이 설정',`<form data-form="exam" class="stack" style="gap:12px"><div class="two"><div><label class="lab" for="xn">이름</label><input id="xn" name="n" maxlength="20" required value="${esc(x.exam_name)}"></div><div><label class="lab" for="xd">날짜</label><input id="xd" name="d" type="date" required value="${esc(x.exam_date)}"></div></div><div><button class="sec">저장</button></div></form>`)}${b.length?card('답변한 질문',b.map(h=>helpBox(h,1)).join('')):''}</div></div>`;
 }
 /* 새 교재 / 교재 고치기 */
 const AUTO={1:[3],2:[2,4],3:[1,3,5],4:[1,2,4,5]};
@@ -242,7 +242,6 @@ function render(){
   if(!S.role)return;
   build();
   const a=document.activeElement?.id,y=scrollY,dy=document.querySelector('dialog')?.scrollTop||0;
-  if(S.tab==='admin'&&!T())S.tab='home';
   document.body.className=DEMO?'hasdemo':'';
   $app.innerHTML=shell(({home:vHome,today:vToday,week:vWeek,month:vMonth,admin:vAdmin})[S.tab]())+(S.edit?form():'');
   const g=document.querySelector('dialog');if(g){g.showModal();g.addEventListener('cancel',e=>{e.preventDefault();A.editClose()});g.scrollTop=dy}
