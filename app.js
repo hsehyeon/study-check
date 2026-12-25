@@ -20,7 +20,7 @@ const open_=s=>s===today()||s===add(today(),-1);
 /* ---------- 저장소: 실제(Supabase) / 체험 ---------- */
 const cfg=window.CONFIG||{},DEMO=!cfg.url||!cfg.key;
 let sb=null;
-const TABLES={routines:['id'],checks:['id'],helps:['id'],comments:['date'],goals:['id'],settings:['id']};
+const TABLES={routines:['id'],checks:['id'],helps:['id'],comments:['date'],goals:['id'],settings:['id'],join_requests:['user_id']};
 const real={
   async load(){
     const out={};
@@ -42,6 +42,7 @@ const real={
 };
 const demo={async load(){return S.db.routines?S.db:sample()},async ins(){},async put(){},async upd(){},async del(){}};
 const store=DEMO?demo:real;
+const rpc=async(f,a)=>{const {error}=await sb.rpc(f,a);if(error)throw error};
 
 function sample(){
   const t=today(),m=monday(t),R=[],checks=[],at=d=>d+'T12:00:00Z';
@@ -56,7 +57,7 @@ function sample(){
     {id:uid(),routine_id:b.id,date:add(t,-2),ref:'비문학 독해 연습 DAY 2',question:'지문을 읽다가 앞 내용을 자꾸 까먹어. 어떻게 읽어야 해?',created_at:add(t,-2)+'T11:00:00Z',reply:'문단마다 핵심 단어 하나에만 동그라미를 쳐 봐. 다 외우려고 하지 않아도 돼.',replied_at:add(t,-2)+'T13:00:00Z'}],
     comments:[{date:y,body:'이번 주 통합사회 잘 따라왔네.\n밀린 건 토요일에 하나씩 끝내고 일요일은 푹 쉬자.',updated_at:y+'T13:00:00Z'}],
     goals:[g('week',m,'비문학 틀린 문제 다시 풀기',true),g('week',m,'프리퀀시 누적 테스트 보기',false),g('month',month(t),'나비효과 15강까지 듣기',false),g('month',month(t),'100문장 절반 끝내기',true)],
-    settings:[{id:1,exam_name:'수능',exam_date:'2027-11-18'}]};
+    settings:[{id:1,exam_name:'수능',exam_date:'2027-11-18'}],join_requests:[]};
 }
 
 /* ---------- 상태와 계산 ---------- */
@@ -110,11 +111,11 @@ const btn=(act,txt,cls='sec',arg='')=>`<button type="button" class="${cls}" data
 const draft=(k,v='')=>esc(S.drafts[k]??v);
 const meter=p=>`<div class="bar"><i style="width:${Math.max(0,Math.min(100,p||0))}%"></i></div>`;
 const card=(title,body,side='')=>`<section class="card"><div class="ch"><h2>${title}</h2>${side}</div>${body}</section>`;
-const waiting=()=>S.db.helps.filter(h=>!h.reply).length;
+const waiting=()=>S.db.helps.filter(h=>!h.reply).length+S.db.join_requests.length;
 
 function shell(body){
   const w=T()?waiting():0,L=MENU;
-  const b=([k,n,s,i])=>`<button type="button" data-act="tab" data-arg="${k}" aria-label="${n}" ${S.tab===k?'aria-current="page"':''}>${i}<span>${innerWidth<=820?s:n}</span>${k==='admin'&&w?`<span class="bdg" aria-label="답변할 질문 ${w}개">${w}</span>`:''}</button>`;
+  const b=([k,n,s,i])=>`<button type="button" data-act="tab" data-arg="${k}" aria-label="${n}" ${S.tab===k?'aria-current="page"':''}>${i}<span>${innerWidth<=820?s:n}</span>${k==='admin'&&w?`<span class="bdg" aria-label="확인할 것 ${w}개">${w}</span>`:''}</button>`;
   const out=DEMO?'':btn('logout','로그아웃','out');
   return `${DEMO?`<div class="demo"><span class="grow">예시 데이터 체험판</span><button data-act="role" data-arg="student" aria-pressed="${!T()}">동생 화면</button><button data-act="role" data-arg="teacher" aria-pressed="${T()}">형 화면</button></div>`:''}
   <div class="top"><span class="logo">공부 체크</span>${out}</div>
@@ -211,7 +212,7 @@ function vAdmin(){
   const H=[...S.db.helps].sort((a,b)=>b.created_at.localeCompare(a.created_at)),a=H.filter(h=>!h.reply),b=H.filter(h=>h.reply).slice(0,30),x=S.db.settings[0]||{};
   const mats=active().map(r=>{const n=next(r,step(r));return`<li class="task"><div class="name">${esc(r.title)}</div><p class="sub">${esc(r.subject)}, ${planTxt(r)}${n?`, 다음은 ${lab(r.unit,n.n_from,n.n_to)}`:''}${r.end_date?`, ${md(r.end_date)}까지`:''}</p>${n?'':`<div class="qa wait full" style="margin:8px 0 0">${lab(r.unit,r.total,r.total)}까지 모두 끝냈어요. ${T()?"이어서 하려면 전체 분량을 늘리고, 다음 교재로 넘어가려면 '새 교재'로 추가하세요.":"다음 교재를 시작하려면 '새 교재'로 추가하세요."}</div>`}
     ${mine(r)?`<div class="acts">${btn('edit','고치기','sec',r.id)}${r.end_date?'':S.stop===r.id?btn('stop','정말 그만두기','sec del',r.id)+btn('stopAsk','취소'):btn('stopAsk','그만두기','sec del',r.id)}</div>`:''}</li>`}).join('');
-  return title(T()?'교재, 질문, 메시지, 디데이':'교재와 질문을 한곳에서 볼 수 있어요','관리')+`<div class="grid"><div class="stack">${card(`${T()?'답변할':'답변을 기다리는'} 질문 ${a.length}개`,a.map(h=>helpBox(h,1)).join('')||`<p class="none">${T()?'답변할':'기다리는'} 질문이 없어요.</p>`)}${card('교재 관리',mats?`<ul>${mats}</ul><p class="sub" style="margin-top:10px">${T()?'계획을 바꾸거나 그만둬도 지난 기록은 그대로 남아요.':'직접 추가한 교재는 그날 안에 고칠 수 있어요. 다른 교재의 계획은 형에게 말해 주세요.'}</p>`:'<p class="none">등록한 교재가 없습니다.</p>',btn('edit','새 교재','pri'))}</div>
+  return title(T()?'교재, 질문, 메시지, 디데이':'교재와 질문을 한곳에서 볼 수 있어요','관리')+`<div class="grid"><div class="stack">${T()&&S.db.join_requests.length?card('가입 요청',S.db.join_requests.map(q=>`<div class="qa wait full"><p>${esc(q.email)}</p><p class="sub">동생이 가입한 이메일이 맞을 때만 승인하세요.</p><div class="acts">${btn('joinOk','동생으로 승인','pri',q.user_id)}${btn('joinNo','거절','sec del',q.user_id)}</div></div>`).join('')):''}${card(`${T()?'답변할':'답변을 기다리는'} 질문 ${a.length}개`,a.map(h=>helpBox(h,1)).join('')||`<p class="none">${T()?'답변할':'기다리는'} 질문이 없어요.</p>`)}${card('교재 관리',mats?`<ul>${mats}</ul><p class="sub" style="margin-top:10px">${T()?'계획을 바꾸거나 그만둬도 지난 기록은 그대로 남아요.':'직접 추가한 교재는 그날 안에 고칠 수 있어요. 다른 교재의 계획은 형에게 말해 주세요.'}</p>`:'<p class="none">등록한 교재가 없습니다.</p>',btn('edit','새 교재','pri'))}</div>
   <div class="stack">${card('형의 메시지',message(today(),1))}${!T()?card('디데이',dday()):card('디데이 설정',`<form data-form="exam" class="stack" style="gap:12px"><div class="two"><div><label class="lab" for="xn">이름</label><input id="xn" name="n" maxlength="20" required value="${esc(x.exam_name)}"></div><div><label class="lab" for="xd">날짜</label><input id="xd" name="d" type="date" required value="${esc(x.exam_date)}"></div></div><div><button class="sec">저장</button></div></form>`)}${b.length?card('답변한 질문',b.map(h=>helpBox(h,1)).join('')):''}</div></div>`;
 }
 /* 새 교재 / 교재 고치기 */
@@ -247,9 +248,13 @@ function render(){
   const g=document.querySelector('dialog');if(g){g.showModal();g.addEventListener('cancel',e=>{e.preventDefault();A.editClose()});g.scrollTop=dy}
   scrollTo(0,y);if(a)document.getElementById(a)?.focus();
 }
-function login(msg=''){
+function login(msg='',up=false){
   S.role=null;document.body.className='';
-  $app.innerHTML=`<div class="login"><form data-form="login"><h1>공부 체크</h1><div><label class="lab" for="em">이메일</label><input id="em" name="email" type="email" autocomplete="username" required></div><div><label class="lab" for="pw">비밀번호</label><input id="pw" name="password" type="password" autocomplete="current-password" required></div>${msg?`<p class="del" role="alert">${esc(msg)}</p>`:''}<button class="pri">로그인</button><p class="sub">한 번 로그인하면 이 기기에서는 계속 유지돼요.</p></form></div>`;
+  $app.innerHTML=`<div class="login"><form data-form="login" data-up="${up?1:''}"><h1>${up?'회원가입':'공부 체크'}</h1><div><label class="lab" for="em">이메일</label><input id="em" name="email" type="email" autocomplete="username" required></div><div><label class="lab" for="pw">비밀번호${up?' (6자 이상)':''}</label><input id="pw" name="password" type="password" minlength="${up?6:1}" autocomplete="${up?'new-password':'current-password'}" required></div>${msg?`<p class="del" role="alert">${esc(msg)}</p>`:''}<button class="pri">${up?'가입하기':'로그인'}</button>${up?btn('signMode','이미 계정이 있어요','txt','in'):btn('signMode','처음이면 회원가입','txt','up')}<p class="sub">${up?'가입한 뒤 형이 승인하면 시작할 수 있어요.':'한 번 로그인하면 이 기기에서는 계속 유지돼요.'}</p></form></div>`;
+}
+function pending(email){
+  S.role=null;document.body.className='';
+  $app.innerHTML=`<div class="login"><div class="bx"><h1>승인을 기다리는 중</h1><p>${esc(email)}로 가입했어요. 형이 관리 화면에서 승인하면 바로 시작할 수 있어요.</p>${btn('recheck','다시 확인','pri')}${btn('logout','로그아웃','txt')}</div></div>`;
 }
 
 /* ---------- 동작 ---------- */
@@ -299,6 +304,10 @@ const A={
     const row={date:d,body:v,updated_at:new Date().toISOString()};
     if(await save(()=>{rm('comments',c=>c.date===d);S.db.comments.push(row);S.cmt=false},()=>store.put('comments',row),'메시지를 남겼어요.'))delete S.drafts[k];else render()},
   cmtDel(d){delete S.drafts['c'+d];save(()=>{rm('comments',c=>c.date===d);S.cmt=false},()=>store.del('comments',{date:d}),'메시지를 삭제했어요.')},
+  joinOk(id){save(()=>rm('join_requests',q=>q.user_id===id),()=>rpc('answer_join',{who:id,ok:true}),'동생 계정을 승인했어요.')},
+  joinNo(id){save(()=>rm('join_requests',q=>q.user_id===id),()=>rpc('answer_join',{who:id,ok:false}),'가입 요청을 거절했어요.')},
+  signMode(v){login('',v==='up')},
+  recheck(){start()},
   goal(id){const g=S.db.goals.find(x=>x.id===id),done=!g.done;save(()=>{g.done=done},()=>store.upd('goals',{id},{done}))},
   goalDel(id){save(()=>rm('goals',g=>g.id===id),()=>store.del('goals',{id}))},
   edit(id){const r=id&&rt(id);S.stop=null;
@@ -342,8 +351,15 @@ document.addEventListener('submit',async e=>{e.preventDefault();const F=e.target
     if(!await save(()=>S.db.goals.push({...row,done:false,created_by:S.uid,created_at:new Date().toISOString()}),()=>store.ins('goals',row))){S.drafts[k]=text;render()}return}
   if(w==='exam'){const p={exam_name:f.n.value.trim(),exam_date:f.d.value};if(!p.exam_name)return;return save(()=>Object.assign(S.db.settings[0],p),()=>store.upd('settings',{id:1},p),'디데이를 바꿨어요.')}
   F.querySelector('.pri').disabled=true;
-  const {error}=await sb.auth.signInWithPassword({email:f.email.value.trim(),password:f.password.value});
-  if(error)return login(error.status===400?'이메일이나 비밀번호가 맞지 않아요.':'로그인하지 못했어요. 잠시 뒤 다시 시도하세요.');
+  const cred={email:f.email.value.trim(),password:f.password.value};
+  if(F.dataset.up){
+    const {data,error}=await sb.auth.signUp(cred);
+    if(error){login(error.code==='user_already_exists'?'이미 가입한 이메일이에요. 로그인해 주세요.':error.code==='weak_password'?'비밀번호를 더 길게 정해 주세요.':error.code==='signup_disabled'?'지금은 가입이 막혀 있어요. 형에게 말해 주세요.':'가입하지 못했어요. 잠시 뒤 다시 시도하세요.',error.code!=='user_already_exists');return}
+    if(!data.session)return login('메일함에서 확인 링크를 누른 뒤 로그인하세요.');
+    return start();
+  }
+  const {error}=await sb.auth.signInWithPassword(cred);
+  if(error)return login(error.code==='email_not_confirmed'?'메일함에서 확인 링크를 먼저 눌러 주세요.':error.status===400?'이메일이나 비밀번호가 맞지 않아요.':'로그인하지 못했어요. 잠시 뒤 다시 시도하세요.');
   start();
 });
 const tick=()=>{ if(!S.role||document.hidden)return;
@@ -357,7 +373,7 @@ async function start(){
     if(DEMO){S.role=S.uid='student';S.db=sample();return render()}
     const {data:{session}}=await sb.auth.getSession();if(!session)return login();
     const {data,error}=await sb.from('members').select('role');if(error)throw error;
-    if(!data.length){await sb.auth.signOut({scope:'local'});return login('이 계정은 아직 등록되지 않았어요. setup.sql의 이메일을 확인하세요.')}
+    if(!data.length){await rpc('request_join');return pending(session.user.email||'')}
     S.uid=session.user.id;S.db=await real.load();S.role=data[0].role;render();
   }catch(e){console.error(e);$app.innerHTML='<div class="login"><div class="bx"><h2>연결하지 못했어요</h2><p>인터넷 연결을 확인하세요. 오래 쓰지 않았다면 Supabase 프로젝트가 일시 정지됐을 수도 있어요.</p><button class="pri" onclick="location.reload()">다시 시도</button></div></div>'}
 }
